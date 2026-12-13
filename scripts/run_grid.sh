@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-export MLFLOW_TRACKING_URI="http://localhost:5000"
+export MLFLOW_TRACKING_URI="${MLFLOW_TRACKING_URI:-http://localhost:5000}"
 
 runs=(
   "3 320 yolo_e3_320"
@@ -16,5 +16,5 @@ for r in "${runs[@]}"; do
   imgsz=$2
   name=$3
   echo "[run_grid] epochs=$epochs imgsz=$imgsz exp_name=$name"
-  python -m src.train_cv --epochs "$epochs" --imgsz "$imgsz" --exp-name "$name"
+  python -m src.train_cv --epochs "$epochs" --imgsz "$imgsz" --exp-name "$name" --source grid
 done

@@ -1,167 +1,161 @@
-# src/optuna_yolo.py
+"""Étude Optuna sur YOLO tiny, chaque trial tracé dans MLflow.
+
+- Un run MLflow PARENT par étude (paramètres de l'étude, meilleur résultat, graphiques
+  Optuna) et un run ENFANT par trial (hyperparamètres, métriques, plots, poids).
+- Sampler TPE (bayésien) avec seed fixe, pruner Median : un trial dont le mAP de
+  validation est sous la médiane des trials précédents au même epoch est arrêté.
+- L'étude est sauvegardée dans SQLite (optuna_study.db) : on peut la reprendre
+  (--n-trials supplémentaires) ou l'ouvrir avec optuna-dashboard.
+
+Exemple : python -m src.optuna_yolo --n-trials 10
+"""
+from __future__ import annotations
 
 import argparse
 import os
 from pathlib import Path
 
-import mlflow
-from mlflow import log_metric, log_param
-import optuna
-from ultralytics import YOLO
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import mlflow  # noqa: E402
+import optuna  # noqa: E402
+from optuna.visualization import matplotlib as ovm  # noqa: E402
 
-# On essaie de désactiver l'intégration MLflow interne d'Ultralytics
-try:
-    from ultralytics.utils import SETTINGS
-    SETTINGS.update({"mlflow": False})
-except Exception:
-    # Si l'API change ou n'existe pas, on ignore simplement
-    pass
+from src.yolo_core import DATA_YAML, ROOT, evaluate_on_test, train_and_log  # noqa: E402
 
-
-# Nom d'expérience MLflow / Optuna
 EXPERIMENT_NAME = "cv_yolo_tiny_optuna"
+OBJECTIVE = "mAP50-95"        # métrique de validation maximisée
+REPORT_DIR = ROOT / "reports" / "optuna"
 
 
 def parse_args() -> argparse.Namespace:
-    """Parse les arguments de la ligne de commande pour l'étude Optuna."""
-    parser = argparse.ArgumentParser(
-        description="Optimisation d'hyperparamètres pour YOLO tiny avec Optuna + MLflow."
-    )
-    parser.add_argument(
-        "--n-trials",
-        type=int,
-        default=5,
-        help="Nombre d'essais (trials) dans l'étude Optuna.",
-    )
-    parser.add_argument(
-        "--data",
-        type=str,
-        default="configs/tiny_coco.yaml",
-        help="Fichier data YAML pour YOLO (dataset).",
-    )
-    parser.add_argument(
-        "--model",
-        type=str,
-        default="yolov8n.pt",
-        help="Poids YOLOv8 à utiliser comme base.",
-    )
-    parser.add_argument(
-        "--exp-prefix",
-        type=str,
-        default="optuna_yolo",
-        help="Préfixe pour les noms d'expériences MLflow / runs YOLO.",
-    )
-    return parser.parse_args()
+    p = argparse.ArgumentParser(description="Optuna + MLflow pour YOLO tiny.")
+    p.add_argument("--n-trials", type=int, default=10)
+    p.add_argument("--exp-prefix", default="optuna_yolo")
+    p.add_argument("--study-name", default="yolo_tiny_tpe")
+    p.add_argument("--storage", default=f"sqlite:///{ROOT / 'optuna_study.db'}")
+    p.add_argument("--seed", type=int, default=42, help="seed du sampler ET des entraînements")
+    p.add_argument("--data", default=DATA_YAML)
+    p.add_argument("--model", default="yolov8n.pt")
+    return p.parse_args()
+
+
+def make_objective(args: argparse.Namespace):
+    def objective(trial: optuna.Trial) -> float:
+        # Espace de recherche
+        epochs = trial.suggest_int("epochs", 2, 6)
+        imgsz = trial.suggest_categorical("imgsz", [320, 416, 512])
+        lr0 = trial.suggest_float("lr0", 1e-3, 2e-2, log=True)
+        run_name = f"{args.exp_prefix}_trial{trial.number}_e{epochs}_img{imgsz}_lr{lr0:.4f}"
+
+        def report_epoch(trainer) -> None:
+            """Callback Ultralytics (fin d'epoch) -> Optuna : rapport + pruning."""
+            value = float(trainer.metrics.get("metrics/mAP50-95(B)", 0.0))
+            trial.report(value, step=trainer.epoch)
+            if trial.should_prune():
+                raise optuna.TrialPruned(f"pruné à l'epoch {trainer.epoch + 1} ({value:.3f})")
+
+        pruned = None
+        with mlflow.start_run(run_name=run_name, nested=True) as run:
+            mlflow.set_tags({"source": "optuna", "optuna_study": args.study_name,
+                             "optuna_trial_number": trial.number})
+            try:
+                out = train_and_log(epochs=epochs, imgsz=imgsz, lr0=lr0, seed=args.seed,
+                                    model_name=args.model, data=args.data, run_name=run_name,
+                                    callbacks={"on_fit_epoch_end": report_epoch})
+                mlflow.set_tag("optuna_state", "COMPLETE")
+            except optuna.TrialPruned as e:
+                # On sort proprement du `with` (sinon MLflow marque le run FAILED) ...
+                mlflow.set_tag("optuna_state", "PRUNED")
+                pruned = e
+        if pruned is not None:
+            # ... puis le run passe en KILLED : arrêté volontairement, ce n'est pas une erreur.
+            mlflow.MlflowClient().set_terminated(run.info.run_id, status="KILLED")
+            raise pruned
+        trial.set_user_attr("mlflow_run_id", run.info.run_id)
+        trial.set_user_attr("weights", out["weights"])
+        for k, v in out["metrics"].items():
+            trial.set_user_attr(k, v)
+        return out["metrics"][OBJECTIVE]
+
+    return objective
+
+
+def save_plots(study: optuna.Study) -> list[Path]:
+    """Graphiques Optuna (PNG) dans reports/optuna/."""
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    plots = {
+        "optimization_history.png": ovm.plot_optimization_history,
+        "param_importances.png": ovm.plot_param_importances,
+        "slice.png": ovm.plot_slice,
+        "parallel_coordinate.png": ovm.plot_parallel_coordinate,
+    }
+    paths = []
+    for name, fn in plots.items():
+        try:
+            ax = fn(study)
+            fig = (ax[0] if hasattr(ax, "__len__") else ax).figure
+            fig.set_size_inches(10, 5)
+            fig.tight_layout()
+            fig.savefig(REPORT_DIR / name, dpi=110)
+            plt.close(fig)
+            paths.append(REPORT_DIR / name)
+        except Exception as e:  # ex. importances impossibles avec trop peu de trials
+            print(f"[optuna] graphique {name} ignoré : {e}")
+    return paths
 
 
 def main() -> None:
     args = parse_args()
-
-    # 1) Configuration de MLflow
     mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", "http://localhost:5000"))
     mlflow.set_experiment(EXPERIMENT_NAME)
+    optuna.logging.set_verbosity(optuna.logging.INFO)
 
-    # Clés de métriques renvoyées par Ultralytics (avec parenthèses)
-    MAP50_KEY = "metrics/mAP50(B)"
-    MAP5095_KEY = "metrics/mAP50-95(B)"
-    PREC_KEY = "metrics/precision(B)"
-    RECALL_KEY = "metrics/recall(B)"
-
-    def objective(trial: optuna.Trial) -> float:
-        """Fonction objectif Optuna.
-
-        À chaque appel :
-        - propose une config (epochs, imgsz),
-        - lance un entraînement YOLO,
-        - loggue la config + les métriques dans MLflow,
-        - renvoie une métrique (à maximiser).
-        """
-
-        # SÉCURITÉ : si un run MLflow est encore actif (YOLO ou autre),
-        # on le ferme avant d'en démarrer un nouveau.
-        active_run = mlflow.active_run()
-        if active_run is not None:
-            mlflow.end_run()
-
-        # Hyperparamètres explorés par Optuna
-        epochs = trial.suggest_int("epochs", 2, 5)
-        imgsz = trial.suggest_categorical("imgsz", [320, 416])
-
-        exp_name = f"{args.exp_prefix}_trial{trial.number}_e{epochs}_img{imgsz}"
-
-        # Nouveau run MLflow pour ce trial
-        with mlflow.start_run(run_name=exp_name):
-            # Logs des hyperparamètres
-            log_param("epochs", epochs)
-            log_param("imgsz", imgsz)
-            log_param("data_yaml", args.data)
-            log_param("model", args.model)
-            log_param("optuna_trial_number", trial.number)
-
-            # Tag pour filtrer facilement les runs liés à cette étude Optuna
-            mlflow.set_tag("optuna_study", EXPERIMENT_NAME)
-
-            # 2) Entraînement YOLO (comme dans train_cv.py)
-            model = YOLO(args.model)
-            results = model.train(
-                data=args.data,
-                epochs=epochs,
-                imgsz=imgsz,
-                project="runs/train",
-                name=exp_name,
-            )
-
-            # 3) Récupération des métriques Ultralytics
-            try:
-                # Ultralytics >= 8.3 : objet avec .results_dict
-                metrics = results.results_dict
-            except Exception:
-                metrics = {}
-
-            # Métrique objective à maximiser (par défaut zéro si rien trouvé)
-            objective_metric = 0.0
-
-            # mAP50 (métrique principale)
-            if MAP50_KEY in metrics:
-                objective_metric = float(metrics[MAP50_KEY])
-                # Nom "propre" pour MLflow (sans parenthèses)
-                log_metric("metrics/mAP50_B", objective_metric)
-
-            # mAP50-95 (info complémentaire)
-            if MAP5095_KEY in metrics:
-                log_metric("metrics/mAP50_95_B", float(metrics[MAP5095_KEY]))
-
-            # Précision
-            if PREC_KEY in metrics:
-                log_metric("metrics/precision_B", float(metrics[PREC_KEY]))
-
-            # Rappel
-            if RECALL_KEY in metrics:
-                log_metric("metrics/recall_B", float(metrics[RECALL_KEY]))
-
-            # Si aucune métrique exploitable n'est disponible, log minimal
-            if not metrics:
-                log_metric("training_finished", 1.0)
-
-            # 4) Dossier de sortie YOLO
-            run_dir = Path("runs/train") / exp_name
-            mlflow.log_param("yolo_run_dir", str(run_dir))
-
-        # On cherche à MAXIMISER la métrique objective_metric
-        return objective_metric
-
-    # 5) Création et exécution de l'étude Optuna
     study = optuna.create_study(
+        study_name=args.study_name, storage=args.storage, load_if_exists=True,
         direction="maximize",
-        study_name=EXPERIMENT_NAME,
+        sampler=optuna.samplers.TPESampler(seed=args.seed, n_startup_trials=4),
+        pruner=optuna.pruners.MedianPruner(n_startup_trials=3, n_warmup_steps=1),
     )
-    study.optimize(objective, n_trials=args.n_trials)
+
+    with mlflow.start_run(run_name=f"study_{args.study_name}"):
+        mlflow.set_tags({"source": "optuna", "optuna_study": args.study_name, "role": "study"})
+        mlflow.log_params({"n_trials": args.n_trials, "sampler": "TPE(seed=%d, startup=4)" % args.seed,
+                           "pruner": "Median(startup=3, warmup=1)", "objective": f"val {OBJECTIVE}",
+                           "space_epochs": "int[2,6]", "space_imgsz": "[320,416,512]",
+                           "space_lr0": "log[1e-3,2e-2]"})
+
+        study.optimize(make_objective(args), n_trials=args.n_trials)
+
+        best = study.best_trial
+        states = [t.state.name for t in study.trials]
+        mlflow.log_metrics({"best_val_" + OBJECTIVE: best.value,
+                            "n_complete": states.count("COMPLETE"),
+                            "n_pruned": states.count("PRUNED")})
+        mlflow.log_params({f"best_{k}": v for k, v in best.params.items()})
+        mlflow.set_tag("best_trial_run_id", best.user_attrs["mlflow_run_id"])
+
+        # Le meilleur trial est évalué UNE fois sur le test (jamais utilisé par Optuna)
+        test = evaluate_on_test(best.user_attrs["weights"], imgsz=best.params["imgsz"])
+        client = mlflow.MlflowClient()
+        for k, v in test.items():
+            client.log_metric(best.user_attrs["mlflow_run_id"], k, v)
+            mlflow.log_metric("best_" + k, v)
+
+        REPORT_DIR.mkdir(parents=True, exist_ok=True)
+        df = study.trials_dataframe(attrs=("number", "value", "params", "state", "duration", "user_attrs"))
+        df.to_csv(REPORT_DIR / "trials.csv", index=False)
+        mlflow.log_artifact(str(REPORT_DIR / "trials.csv"), artifact_path="optuna")
+        for path in save_plots(study):
+            mlflow.log_artifact(str(path), artifact_path="optuna")
 
     print("========== Étude Optuna terminée ==========")
-    print(f"Meilleure valeur (mAP50 approximatif) : {study.best_value:.4f}")
-    print("Meilleurs hyperparamètres trouvés :")
-    for k, v in study.best_params.items():
+    print(f"Trials : {len(study.trials)} ({states.count('COMPLETE')} complets, {states.count('PRUNED')} prunés)")
+    print(f"Meilleur trial #{best.number} : val {OBJECTIVE} = {best.value:.4f}")
+    for k, v in best.params.items():
         print(f"  - {k} = {v}")
+    print(f"Test du meilleur trial : {test}")
 
 
 if __name__ == "__main__":
