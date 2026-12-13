@@ -5,3 +5,6 @@ __pycache__/
 .zenml/
 artifacts/
 mlruns/
+
+# Caches de labels créés par Ultralytics
+*.cache

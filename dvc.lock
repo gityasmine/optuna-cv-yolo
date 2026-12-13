@@ -1,0 +1,15 @@
+schema: '2.0'
+stages:
+  make_tiny_person:
+    cmd: python tools/make_tiny_person_from_coco128.py
+    deps:
+    - path: tools/make_tiny_person_from_coco128.py
+      hash: md5
+      md5: a27377f8fcf8f1c08e3d00ea79368381
+      size: 2901
+    outs:
+    - path: data/tiny_coco
+      hash: md5
+      md5: cb658351749b97ca8ccea369c794f4c9.dir
+      size: 2198323
+      nfiles: 120

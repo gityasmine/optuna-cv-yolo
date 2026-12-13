@@ -19,3 +19,10 @@ data/tiny_coco/
 
 *.log
 *.pyc
+
+# Ajouts TP6
+.env
+runs/
+build/
+*.pt
+optuna_study.db

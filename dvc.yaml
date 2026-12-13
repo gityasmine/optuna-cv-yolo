@@ -1,8 +1,9 @@
 stages:
   make_tiny_person:
+    # Télécharge COCO128 (dans build/, ignoré) et construit data/tiny_coco
+    # (classe person, 40 train / 10 val / 10 test, images 320x320).
     cmd: python tools/make_tiny_person_from_coco128.py
     deps:
       - tools/make_tiny_person_from_coco128.py
-      - data/coco128
     outs:
       - data/tiny_coco
