@@ -1,0 +1,13 @@
+$ dvc init
+Initialized DVC repository.
+$ dvc remote add -d storage s3://mlops-dvc (+ endpointurl http://localhost:9000, use_ssl false ; identifiants dans .dvc/config.local)
+Setting 'storage' as a default remote.
+$ dvc repro
+Running stage 'make_tiny_person':
+Dataset construit sous data/tiny_coco (train/val/test).
+Generating lock file 'dvc.lock'
+$ dvc push
+121 files pushed
+$ dvc status && dvc status --cloud
+Data and pipelines are up to date.
+Cache and remote 'storage' are in sync.

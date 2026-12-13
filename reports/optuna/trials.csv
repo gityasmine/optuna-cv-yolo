@@ -1,0 +1,11 @@
+number,value,params_epochs,params_imgsz,params_lr0,state,duration,user_attrs_mAP50,user_attrs_mAP50-95,user_attrs_mlflow_run_id,user_attrs_precision,user_attrs_recall,user_attrs_weights
+0,0.5353,3,320,0.0015958237752949746,COMPLETE,0 days 00:00:11.665180,0.72475,0.5353,cdf920e7c33d473295f7d55d43e5d2cd,0.92131,0.58065,/Users/yasmine/Desktop/MLops/TP/TP6/optuna-cv-yolo/runs/optuna_yolo_trial0_e3_img320_lr0.0016/weights/best.pt
+1,0.59468,2,416,0.00834110643236209,COMPLETE,0 days 00:00:09.948038,0.78149,0.59468,598ef5bc50cd4f8a93d9b1999aa8f951,0.93947,0.67742,/Users/yasmine/Desktop/MLops/TP/TP6/optuna-cv-yolo/runs/optuna_yolo_trial1_e2_img416_lr0.0083/weights/best.pt
+2,0.5406,2,320,0.0017240892195821533,COMPLETE,0 days 00:00:06.907695,0.72968,0.5406,73afcd0869984b53ae3c35f18e67a1bb,0.86419,0.61594,/Users/yasmine/Desktop/MLops/TP/TP6/optuna-cv-yolo/runs/optuna_yolo_trial2_e2_img320_lr0.0017/weights/best.pt
+3,0.59684,2,416,0.002392752876558064,COMPLETE,0 days 00:00:09.661410,0.80334,0.59684,3da588d37f234f7f8d2a6061cde537e0,0.90488,0.77419,/Users/yasmine/Desktop/MLops/TP/TP6/optuna-cv-yolo/runs/optuna_yolo_trial3_e2_img416_lr0.0024/weights/best.pt
+4,0.46674,6,512,0.018255631599020643,COMPLETE,0 days 00:00:37.127112,0.63588,0.46674,c209364cbeed465fabeb07af0007f141,0.79869,0.54839,/Users/yasmine/Desktop/MLops/TP/TP6/optuna-cv-yolo/runs/optuna_yolo_trial4_e6_img512_lr0.0183/weights/best.pt
+5,0.60493,5,416,0.0040225954778828074,COMPLETE,0 days 00:00:19.256752,0.78716,0.60493,6aba45e9d9f9464ab6f7219efef6b02c,0.88282,0.72937,/Users/yasmine/Desktop/MLops/TP/TP6/optuna-cv-yolo/runs/optuna_yolo_trial5_e5_img416_lr0.0040/weights/best.pt
+6,0.57058,6,416,0.005156911709595945,COMPLETE,0 days 00:00:22.200087,0.76657,0.57058,7f5428eff51e4cbabff7b14eba2eb5d9,0.93598,0.67742,/Users/yasmine/Desktop/MLops/TP/TP6/optuna-cv-yolo/runs/optuna_yolo_trial6_e6_img416_lr0.0052/weights/best.pt
+7,0.59428,4,512,0.004468118065012381,PRUNED,0 days 00:00:12.116570,,,,,,
+8,0.54348,5,416,0.019165962478844938,PRUNED,0 days 00:00:07.048336,,,,,,
+9,0.59685,4,416,0.0010434328787946971,PRUNED,0 days 00:00:10.145795,,,,,,

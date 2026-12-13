@@ -1,0 +1,18 @@
+source    run                                        ep  img     lr0 statut    | val mAP50 val 50-95 | test mAP50 test 50-95 test P test R
+baseline  yolo_baseline_optuna                        3  320  0.0050 FINISHED  |     0.710     0.519 |        -          -      -      -  
+grid      yolo_e3_320                                 3  320  0.0050 FINISHED  |     0.710     0.519 |      0.663      0.428  0.902  0.553
+grid      yolo_e3_416                                 3  416  0.0050 FINISHED  |     0.784     0.615 |      0.725      0.453  0.797  0.660
+grid      yolo_e5_320                                 5  320  0.0050 FINISHED  |     0.697     0.511 |      0.658      0.425  0.898  0.553
+grid      yolo_e5_416                                 5  416  0.0050 FINISHED  |     0.778     0.589 |      0.763      0.481  0.866  0.689
+optuna    optuna_yolo_trial0_e3_img320_lr0.0016       3  320  0.0016 FINISHED  |     0.725     0.535 |        -          -      -      -  
+optuna    optuna_yolo_trial1_e2_img416_lr0.0083       2  416  0.0083 FINISHED  |     0.781     0.595 |        -          -      -      -  
+optuna    optuna_yolo_trial2_e2_img320_lr0.0017       2  320  0.0017 FINISHED  |     0.730     0.541 |        -          -      -      -  
+optuna    optuna_yolo_trial3_e2_img416_lr0.0024       2  416  0.0024 FINISHED  |     0.803     0.597 |        -          -      -      -  
+optuna    optuna_yolo_trial4_e6_img512_lr0.0183       6  512  0.0183 FINISHED  |     0.636     0.467 |        -          -      -      -  
+optuna    optuna_yolo_trial5_e5_img416_lr0.0040       5  416  0.0040 FINISHED  |     0.787     0.605 |      0.747      0.483  0.833  0.702
+optuna    optuna_yolo_trial6_e6_img416_lr0.0052       6  416  0.0052 FINISHED  |     0.767     0.571 |        -          -      -      -  
+optuna    optuna_yolo_trial7_e4_img512_lr0.0045       4  512  0.0045 KILLED    |       -         -   |        -          -      -      -  
+optuna    optuna_yolo_trial8_e5_img416_lr0.0192       5  416  0.0192 KILLED    |       -         -   |        -          -      -      -  
+optuna    optuna_yolo_trial9_e4_img416_lr0.0010       4  416  0.0010 KILLED    |       -         -   |        -          -      -      -  
+
+Durée cumulée des runs : grille (4 runs) = 86 s ; Optuna (10 trials, dont 3 prunés) = 145 s
